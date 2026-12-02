@@ -37,7 +37,7 @@
                         <h:outputLabel value="Dealer Number:" for="dn" />
                         <p:inputText id="dn" 
                                      class="form-control" 
-                                     value="#{institutionController.selected.code}"
+                                     readonly="#{institutionController.selected.id ne null and not empty institutionController.selected.code}" value="#{institutionController.selected.code}"
                                      title="Dealer Number" />
 
                         <h:outputLabel value="District:" for="district" />
