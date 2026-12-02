@@ -31,7 +31,7 @@
                     <h:inputText id="name" 
                                  autocomplete="off"
                                  class="form-control"
-                                 value="#{institutionController.selected.name}" title="Name" />
+                                 readonly="#{institutionController.selected.id ne null}" value="#{institutionController.selected.name}" title="Name" />
 
 
 
@@ -39,7 +39,7 @@
                     <h:inputText id="code" 
                                  autocomplete="off"
                                  class="form-control"
-                                 value="#{institutionController.selected.code}" title="Code" />
+                                 readonly="#{institutionController.selected.id ne null and not empty institutionController.selected.code}" value="#{institutionController.selected.code}" title="Code" />
 
 
 

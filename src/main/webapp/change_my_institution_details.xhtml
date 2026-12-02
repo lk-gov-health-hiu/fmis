@@ -24,7 +24,7 @@
 
                                         <h:outputLabel class="fs-6 fw-bold" value="Name" for="iname" />
                                         <h:inputText class="form-control" id="iname" 
-                                                     value="#{webUserController.selected.institution.name}" title="#{bundle.EditWebUserTitle_webUserPerson}" 
+                                                     readonly="true" value="#{webUserController.selected.institution.name}" title="#{bundle.EditWebUserTitle_webUserPerson}" 
                                                      required="true"
                                                      requiredMessage="Need a name for the institute">
                                         </h:inputText>

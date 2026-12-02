@@ -32,7 +32,7 @@
                             filter="true"
                             filterMatchMode="contains"
                             class="form-control"
-                            value="#{institutionController.selected.institutionType}" title="InstitutionType" 
+                            disabled="#{institutionController.selected.id ne null and not empty institutionController.selected.institutionType}" value="#{institutionController.selected.institutionType}" title="InstitutionType" 
                             >
                             <f:selectItems value="#{applicationController.institutionTypes}" 
                                            var="institutionTypes"
@@ -46,7 +46,7 @@
 
                                      autocomplete="off"
                                      class="form-control"
-                                     value="#{institutionController.selected.name}" title="Name" />
+                                     readonly="#{institutionController.selected.id ne null}" value="#{institutionController.selected.name}" title="Name" />
 
 
                         <h:outputLabel value="Fuel Station:" for="depo" />

@@ -23,10 +23,13 @@
  */
 package lk.gov.health.phsp.facade;
 
+import java.util.List;
 import javax.ejb.Stateless;
 import javax.persistence.EntityManager;
+import javax.persistence.FlushModeType;
 import javax.persistence.PersistenceContext;
 import lk.gov.health.phsp.entity.Institution;
+import lk.gov.health.phsp.enums.InstitutionType;
 
 /**
  *
@@ -46,6 +49,43 @@ public class InstitutionFacade extends AbstractFacade<Institution> {
 
     public InstitutionFacade() {
         super(Institution.class);
+    }
+
+    /**
+     * The name, code (dealer number) and type of a saved institution must never
+     * change: past transactions and bills show the current values, so changing
+     * them moves the history to another institution. New values are replaced
+     * with the stored ones. A value that was never set can still be filled in.
+     */
+    @Override
+    public void edit(Institution institution) {
+        keepStoredIdentity(institution);
+        super.edit(institution);
+    }
+
+    private void keepStoredIdentity(Institution institution) {
+        if (institution == null || institution.getId() == null) {
+            return;
+        }
+        List<Object[]> rows = em.createQuery("select i.name, i.code, i.institutionType from Institution i where i.id=:id", Object[].class)
+                .setParameter("id", institution.getId())
+                .setFlushMode(FlushModeType.COMMIT)
+                .getResultList();
+        if (rows.isEmpty()) {
+            return;
+        }
+        String storedName = (String) rows.get(0)[0];
+        String storedCode = (String) rows.get(0)[1];
+        InstitutionType storedType = (InstitutionType) rows.get(0)[2];
+        if (storedName != null && !storedName.trim().isEmpty()) {
+            institution.setName(storedName);
+        }
+        if (storedCode != null && !storedCode.trim().isEmpty()) {
+            institution.setCode(storedCode);
+        }
+        if (storedType != null) {
+            institution.setInstitutionType(storedType);
+        }
     }
     
 }
