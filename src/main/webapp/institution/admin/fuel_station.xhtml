@@ -32,7 +32,7 @@
 
                                      autocomplete="off"
                                      class="form-control"
-                                     value="#{institutionController.selected.name}" title="Name" />
+                                     readonly="#{institutionController.selected.id ne null}" value="#{institutionController.selected.name}" title="Name" />
 
                         <h:outputLabel value="Dealer Number:" for="dn" />
                         <p:inputText id="dn" 

@@ -23,8 +23,10 @@
  */
 package lk.gov.health.phsp.facade;
 
+import java.util.List;
 import javax.ejb.Stateless;
 import javax.persistence.EntityManager;
+import javax.persistence.FlushModeType;
 import javax.persistence.PersistenceContext;
 import lk.gov.health.phsp.entity.Institution;
 
@@ -46,6 +48,34 @@ public class InstitutionFacade extends AbstractFacade<Institution> {
 
     public InstitutionFacade() {
         super(Institution.class);
+    }
+
+    /**
+     * The name of a saved institution must never change: past transactions and
+     * bills show the current name, so renaming a record moves its history to
+     * another institution. Any new name is replaced with the stored one.
+     */
+    @Override
+    public void edit(Institution institution) {
+        keepStoredName(institution);
+        super.edit(institution);
+    }
+
+    private void keepStoredName(Institution institution) {
+        if (institution == null || institution.getId() == null) {
+            return;
+        }
+        List<String> names = em.createQuery("select i.name from Institution i where i.id=:id", String.class)
+                .setParameter("id", institution.getId())
+                .setFlushMode(FlushModeType.COMMIT)
+                .getResultList();
+        if (names.isEmpty()) {
+            return;
+        }
+        String storedName = names.get(0);
+        if (storedName != null && !storedName.trim().isEmpty()) {
+            institution.setName(storedName);
+        }
     }
     
 }
