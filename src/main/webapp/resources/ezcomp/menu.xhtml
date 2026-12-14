@@ -57,20 +57,21 @@
                     ajax="false" 
                     value="Administration" 
                     action="#{menuController.toAdministrationIndex()}" />
-                <p:submenu label="Settings">
+                <!-- Help items are in Settings (#188). On narrow screens this
+                     submenu is hidden and the same items are in the avatar
+                     menu (user_block.xhtml); keep the two lists in step. -->
+                <p:submenu label="Settings" styleClass="settings-submenu">
                     <p:menuitem value="Change My Password" action="#{webUserController.toChangeMyPassword()}" ajax="false" />
                     <p:menuitem value="Change My Details" action="#{webUserController.toChangeMyDetails()}" ajax="false" />
                     <p:menuitem value="Change My Institution Details" action="#{webUserController.toChangeMyInstitutionDetails()}" rendered="#{webUserController.hasPrivilege('Institution_Administration')}" ajax="false" />
                     <p:menuitem value="Change My Username" action="#{webUserController.toChangeMyUsername()}" ajax="false" />
                     <p:menuitem value="API Keys" action="#{apiKeyController.toManageMyApiKeys()}" ajax="false" />
                     <p:separator />
-                    <p:menuitem value="Logout" action="#{webUserController.logOut()}" ajax="false" />
-                </p:submenu>
-
-                <p:submenu class="submenu mx-2" label="Help" >
                     <p:menuitem value="User Manual" url="https://github.com/lk-gov-health-hiu/fmis/wiki" target="_blank" />
                     <p:menuitem value="Issue Tracking"   url="https://github.com/lk-gov-health-hiu/fmis/issues" target="_blank"   />
                     <p:menuitem value="About" action="/about_us"   ajax="false" />
+                    <p:separator />
+                    <p:menuitem value="Logout" action="#{webUserController.logOut()}" ajax="false" />
                 </p:submenu>
 
 

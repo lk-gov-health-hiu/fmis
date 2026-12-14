@@ -331,6 +331,83 @@ public class WebUserController implements Serializable {
         }
         return false;
     }
+
+    /**
+     * Name shown in the header user block: the person's name with title, or
+     * the user name when no person name is recorded.
+     */
+    public String getLoggedUserDisplayName() {
+        if (loggedUser == null) {
+            return "";
+        }
+        Person p = loggedUser.getPerson();
+        if (p != null && p.getName() != null && !p.getName().trim().isEmpty()) {
+            return p.getNameWithTitle().trim();
+        }
+        return loggedUser.getName() == null ? "" : loggedUser.getName();
+    }
+
+    /**
+     * Up to two initials for the header avatar: the first letters of the
+     * first and last words of the display name (without the title).
+     */
+    public String getLoggedUserInitials() {
+        if (loggedUser == null) {
+            return "";
+        }
+        String n = null;
+        if (loggedUser.getPerson() != null) {
+            n = loggedUser.getPerson().getName();
+        }
+        if (n == null || n.trim().isEmpty()) {
+            n = loggedUser.getName();
+        }
+        if (n == null || n.trim().isEmpty()) {
+            return "?";
+        }
+        List<String> words = new ArrayList<>();
+        for (String w : n.trim().split("[\\s.]+")) {
+            if (!w.isEmpty()) {
+                words.add(w);
+            }
+        }
+        if (words.isEmpty()) {
+            return "?";
+        }
+        String initials = words.get(0).substring(0, 1);
+        if (words.size() > 1) {
+            initials += words.get(words.size() - 1).substring(0, 1);
+        }
+        return initials.toUpperCase();
+    }
+
+    /**
+     * CSS class for the header avatar colour, by role group: system
+     * administrator, fuel station, CPC, health institution or other.
+     */
+    public String getLoggedUserAvatarClass() {
+        if (loggedUser == null || loggedUser.getWebUserRole() == null) {
+            return "user-avatar-other";
+        }
+        WebUserRole r = loggedUser.getWebUserRole();
+        if (r == WebUserRole.SYSTEM_ADMINISTRATOR) {
+            return "user-avatar-admin";
+        }
+        InstitutionType it = loggedUser.getInstitution() == null ? null : loggedUser.getInstitution().getInstitutionType();
+        if (r == WebUserRole.CPC_FUEL_DISPENSOR
+                || r == WebUserRole.CTB_ADMINISTRATOR || r == WebUserRole.CTB_SUPER_USER || r == WebUserRole.CTB_USER
+                || it == InstitutionType.Fuel_Station || it == InstitutionType.CTB_Depot
+                || it == InstitutionType.CTB_Country_Office || it == InstitutionType.CTB_Head_Office) {
+            return "user-avatar-fuel-station";
+        }
+        if (r == WebUserRole.CPC_ADMINISTRATOR || r == WebUserRole.CPC_SUPER_USER || r == WebUserRole.CPC_USER) {
+            return "user-avatar-cpc";
+        }
+        if (loggedUser.getWebUserRoleLevel() == WebUserRoleLevel.FUEL_REQUESTING_INSTITUTION) {
+            return "user-avatar-health";
+        }
+        return "user-avatar-other";
+    }
     
     
 

@@ -39,14 +39,17 @@
             <h:panelGroup rendered="#{webUserController.loggedUser ne null}" >
                 <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
                     <div class="container-fluid d-flex align-items-center">
-                        <h:graphicImage library="image" class="mx-2" name="sllogo.webp" height="60"></h:graphicImage>
-                        <h:form>
-                            <h:commandLink class="navbar-brand text-wrap h4 text-uppercase mb-0" action="/index">
-                                Fuel Management Information System<br/>
-                            </h:commandLink>
-                        </h:form>
-                        <div class="ml-auto d-flex">
+                        <div class="d-flex align-items-center">
+                            <h:graphicImage library="image" class="me-2" name="sllogo.webp" height="60"></h:graphicImage>
+                            <h:form>
+                                <h:commandLink class="navbar-brand text-wrap h4 text-uppercase mb-0" action="/index">
+                                    Fuel Management Information System<br/>
+                                </h:commandLink>
+                            </h:form>
+                        </div>
+                        <div class="ms-auto d-flex align-items-center">
                             <ez:menu></ez:menu>
+                            <ez:user_block></ez:user_block>
                         </div>
                     </div>
                 </nav>
