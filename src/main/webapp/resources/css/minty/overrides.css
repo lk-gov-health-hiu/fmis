@@ -159,8 +159,7 @@ body .ui-menu.ui-menubar > .ui-menu-list > .ui-menuitem.ui-menuitem-active > .ui
 /*
  * Header user block (#188): round initials avatar coloured by role group
  * (see WebUserController.getLoggedUserAvatarClass), and the avatar menu.
- * Below Bootstrap's lg breakpoint the menubar's Settings submenu is hidden;
- * its items are in the avatar menu instead.
+ * The avatar menu holds the Settings, Help and Logout items.
  */
 .user-avatar {
     display: inline-flex;
@@ -181,6 +180,3 @@ body .ui-menu.ui-menubar > .ui-menu-list > .ui-menuitem.ui-menuitem-active > .ui
 .user-avatar-other { background-color: #5d6d7e; }
 .user-block { white-space: nowrap; }
 body .ui-overlaypanel.user-menu-panel .ui-overlaypanel-content { padding: .5rem; min-width: 14rem; }
-@media (max-width: 991.98px) {
-    body .ui-menu.ui-menubar > .ui-menu-list > .ui-menuitem.settings-submenu { display: none; }
-}
