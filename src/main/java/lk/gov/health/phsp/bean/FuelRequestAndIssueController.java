@@ -1587,6 +1587,12 @@ public class FuelRequestAndIssueController implements Serializable {
 
         double qty = truncateQuantity(rawQty);
         fuelPaymentRequestBill.setTotalQty(qty);
+        // The price-change check above guarantees all candidates fall under one price
+        List<Date> candidateIssuedDates = new ArrayList<>();
+        for (FuelTransaction sft : candidates) {
+            candidateIssuedDates.add(sft.getIssuedDate());
+        }
+        List<FuelPrice> pricesSpanned = fuelPriceApplicationController.distinctPricesFor(candidateIssuedDates);
         if (!pricesSpanned.isEmpty()) {
             Double price = pricesSpanned.get(0).getPricePerLiter();
             fuelPaymentRequestBill.setPricePerLiter(price);
