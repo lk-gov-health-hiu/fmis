@@ -58,6 +58,7 @@ import lk.gov.health.phsp.enums.WebUserRole;
 import lk.gov.health.phsp.enums.WebUserRoleLevel;
 import lk.gov.health.phsp.facade.FuelTransactionHistoryFacade;
 import lk.gov.health.phsp.facade.FuelTransactionFacade;
+import lk.gov.health.phsp.facade.BillFacade;
 import lk.gov.health.phsp.facade.UploadFacade;
 import lk.gov.health.phsp.pojcs.AreaCount;
 import lk.gov.health.phsp.pojcs.FuelIssuedSummary;
@@ -93,6 +94,8 @@ public class ReportController implements Serializable {
     private UploadFacade uploadFacade;
     @EJB
     private FuelTransactionFacade fuelTransactionFacade;
+    @EJB
+    private BillFacade billFacade;
     // </editor-fold>  
 
     // <editor-fold defaultstate="collapsed" desc="Controllers">
@@ -1721,6 +1724,7 @@ public class ReportController implements Serializable {
         fuelTransaction.setRetiredBy(webUserController.getLoggedUser());
         fuelTransactionFacade.edit(fuelTransaction);
         JsfUtil.addSuccessMessage("Deleted");
+        recalculatePaymentBillTotals("deleted");
     }
 
     public void saveSelected() {
@@ -1736,6 +1740,7 @@ public class ReportController implements Serializable {
         }
         fuelTransactionFacade.edit(fuelTransaction);
         JsfUtil.addSuccessMessage("Updates");
+        recalculatePaymentBillTotals("edited");
     }
 
     public void reverseDeletionSelected() {
@@ -1754,6 +1759,38 @@ public class ReportController implements Serializable {
         fuelTransaction.setRetiredReversedBy(webUserController.getLoggedUser());
         fuelTransactionFacade.edit(fuelTransaction);
         JsfUtil.addSuccessMessage("Deletion Reversed");
+        recalculatePaymentBillTotals("restored (deletion reversed)");
+    }
+
+    /**
+     * After a System Administrator saves, deletes or restores a transaction
+     * that is on a payment bill, recalculates that bill's total quantity and
+     * value from its transactions as now stored in the database, so CPC lists,
+     * bill views and reports show the current totals. Accepted bills never
+     * get here - blockIfBillLocked() stops the edit first.
+     *
+     * @param action what was done to the transaction, for the bill history
+     */
+    private void recalculatePaymentBillTotals(String action) {
+        if (fuelTransaction == null || fuelTransaction.getPaymentBill() == null) {
+            return;
+        }
+        WebUser user = webUserController.getLoggedUser();
+        String reason = "Bill total recalculated automatically after transaction ID "
+                + fuelTransaction.getId() + " on this bill was " + action
+                + " by System Administrator " + (user == null ? "" : user.getName()) + ".";
+        BillFacade.TotalsRecalculation result = billFacade.recalculateTotals(
+                fuelTransaction.getPaymentBill(), user, reason);
+        switch (result) {
+            case RECALCULATED:
+                JsfUtil.addSuccessMessage("Payment bill totals recalculated");
+                break;
+            case LINE_ITEMS_MISSING:
+                JsfUtil.addErrorMessage("Payment bill totals were not recalculated - the bill's transactions could not be found.");
+                break;
+            default:
+                break;
+        }
     }
 
     public FuelTransactionFacade getFuelTransactionFacade() {
