@@ -62,8 +62,18 @@
 
                                         <h:panelGroup layout="block" class="p-2 my-2"
                                                       style="background-color: #f8d7da; color: #58151c; border: 1px solid #f1aeb5; border-radius: 4px;"
-                                                      rendered="#{fuelRequestAndIssueController.priceChangeWarning ne null}">
-                                            <h:outputText value="#{fuelRequestAndIssueController.priceChangeWarning}" />
+                                                      rendered="#{fuelRequestAndIssueController.priceChangeMessage ne null}">
+                                            <ui:repeat value="#{fuelRequestAndIssueController.priceChangeMessage.blocks}" var="pcb" varStatus="pcbStatus">
+                                                <div lang="#{pcb.lang}" class="#{pcbStatus.first ? '' : 'mt-3 pt-2 border-top'}">
+                                                    <div><h:outputText value="#{pcb.intro}" /></div>
+                                                    <ol class="mb-1 mt-1 ps-4">
+                                                        <ui:repeat value="#{pcb.periods}" var="pcp">
+                                                            <li><h:outputText value="#{pcp}" /></li>
+                                                        </ui:repeat>
+                                                    </ol>
+                                                    <div><ui:repeat value="#{pcb.steps}" var="pcs"><h:outputText value="#{pcs.text}" style="#{pcs.bold ? 'font-weight: bold;' : ''}" /></ui:repeat></div>
+                                                </div>
+                                            </ui:repeat>
                                         </h:panelGroup>
 
                                         <p:messages ></p:messages>

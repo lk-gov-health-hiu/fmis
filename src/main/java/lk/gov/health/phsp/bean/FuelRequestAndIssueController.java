@@ -16,6 +16,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.ejb.EJB;
@@ -46,6 +47,7 @@ import lk.gov.health.phsp.enums.DataAlterationRequestType;
 import lk.gov.health.phsp.enums.FuelTransactionType;
 import lk.gov.health.phsp.enums.InstitutionType;
 import lk.gov.health.phsp.enums.VehicleType;
+import lk.gov.health.phsp.pojcs.PriceChangeMessage;
 import lk.gov.health.phsp.facade.BillAcceptanceHistoryFacade;
 import lk.gov.health.phsp.facade.BillFacade;
 import lk.gov.health.phsp.facade.BillHistoryFacade;
@@ -117,6 +119,17 @@ public class FuelRequestAndIssueController implements Serializable {
     // occasionally wipe out selectedTransactions if the same session also had a bill open on
     // list_payment.xhtml, making that bill appear to have zero line items.
     private List<FuelTransaction> paymentCandidateSelection = null;
+    // Set when Make Payment Request is refused because the selection spans more than one
+    // fuel price; list_to_pay.xhtml shows it in place of the listing's message.
+    private PriceChangeMessage paymentPriceChangeMessage;
+    // Cache for getPriceChangeMessage(), which is called several times per render.
+    private boolean priceChangeCacheValid = false;
+    private List<FuelTransaction> priceChangeCacheTransactions;
+    private int priceChangeCacheSize;
+    private List<FuelPrice> priceChangeCachePrices;
+    private Date priceChangeCacheFrom;
+    private Date priceChangeCacheTo;
+    private PriceChangeMessage priceChangeCacheMessage;
     private FuelTransaction selected;
     // If the new ODO reading jumps more than this above the previous reading, it is more
     // likely to be a data-entry typo than a genuine reading - warn instead of blocking.
@@ -1471,6 +1484,7 @@ public class FuelRequestAndIssueController implements Serializable {
             return null;
         }
         paymentRequestStarted = true;
+        paymentPriceChangeMessage = null;
         if (!isSameMonth(getFromDate(), getToDate())) {
             JsfUtil.addErrorMessage("From Date and To Date must be within the same month");
             paymentRequestStarted = false;
@@ -1520,21 +1534,13 @@ public class FuelRequestAndIssueController implements Serializable {
         // Fuel prices can change mid-month. A bill's quantities are billed at a single
         // price, so every candidate's issued date must resolve to the same FuelPrice
         // block - otherwise CPC cannot tell which price to apply to the whole bill.
-        List<Date> candidateIssuedDates = new ArrayList<>();
-        for (FuelTransaction sft : candidates) {
-            candidateIssuedDates.add(sft.getIssuedDate());
-        }
-        List<FuelPrice> pricesSpanned = fuelPriceApplicationController.distinctPricesFor(candidateIssuedDates);
-        if (pricesSpanned.size() > 1) {
-            SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy");
-            StringBuilder sb = new StringBuilder("Selected transactions span more than one fuel price period. Please create separate bills split at: ");
-            for (int i = 1; i < pricesSpanned.size(); i++) {
-                if (i > 1) {
-                    sb.append(", ");
-                }
-                sb.append(sdf.format(pricesSpanned.get(i).getEffectiveFrom()));
-            }
-            JsfUtil.addErrorMessage(sb.toString());
+        // The full 3-language message (prices, date ranges and steps) is shown in the
+        // red box on list_to_pay.xhtml; the FacesMessage only points to it.
+        PriceChangeMessage selectionPriceChange = buildPriceChangeMessage(candidates);
+        if (selectionPriceChange != null) {
+            paymentPriceChangeMessage = selectionPriceChange;
+            JsfUtil.addErrorMessage("The selected requests have more than one fuel price, so no payment request was made. "
+                    + "Make a separate payment request for each period shown in the red box.");
             paymentRequestStarted = false;
             return null;
         }
@@ -1937,6 +1943,7 @@ public class FuelRequestAndIssueController implements Serializable {
     // </editor-fold>
 
     public void listInstitutionRequestsToPay() {
+        paymentPriceChangeMessage = null;
         if (!isSameMonth(getFromDate(), getToDate())) {
             JsfUtil.addErrorMessage("From Date and To Date must be within the same month");
             return;
@@ -2225,31 +2232,89 @@ public class FuelRequestAndIssueController implements Serializable {
     }
 
     /**
-     * Null when the currently listed (list_to_pay.xhtml) transactions all fall under a
-     * single fuel price; otherwise a warning naming the price-change date(s) within them,
-     * so the account-branch user knows to split their selection into separate bills.
+     * The 3-language fuel price change message for list_to_pay.xhtml, or null
+     * when there is nothing to warn about. If the last Make Payment Request
+     * was refused because the selection spanned more than one price, that
+     * message is shown; otherwise the message for the current listing.
+     * <p>
+     * This is a getter called several times while rendering, so the listing
+     * message is cached and rebuilt only when the listing, the From/To dates
+     * or the price list change.
      */
-    public String getPriceChangeWarning() {
+    public PriceChangeMessage getPriceChangeMessage() {
+        if (paymentPriceChangeMessage != null) {
+            return paymentPriceChangeMessage;
+        }
+        List<FuelPrice> prices = fuelPriceApplicationController.getPrices();
+        int size = transactions == null ? -1 : transactions.size();
+        if (priceChangeCacheValid
+                && priceChangeCacheTransactions == transactions
+                && priceChangeCacheSize == size
+                && priceChangeCachePrices == prices
+                && Objects.equals(priceChangeCacheFrom, fromDate)
+                && Objects.equals(priceChangeCacheTo, toDate)) {
+            return priceChangeCacheMessage;
+        }
+        priceChangeCacheMessage = buildListingPriceChangeMessage();
+        priceChangeCacheTransactions = transactions;
+        priceChangeCacheSize = size;
+        priceChangeCachePrices = prices;
+        priceChangeCacheFrom = fromDate;
+        priceChangeCacheTo = toDate;
+        priceChangeCacheValid = true;
+        return priceChangeCacheMessage;
+    }
+
+    /**
+     * Null when the listed (list_to_pay.xhtml) transactions all fall under a
+     * single fuel price; otherwise the message giving the price-change date(s),
+     * prices, the date ranges to use and the steps.
+     */
+    private PriceChangeMessage buildListingPriceChangeMessage() {
         if (transactions == null || transactions.isEmpty()) {
             return null;
         }
+        return buildPriceChangeMessage(transactions);
+    }
+
+    /**
+     * The price change message for these transactions, or null if their
+     * issued dates fall under a single fuel price. The periods cover the
+     * page's From/To Date range (the listing filters on the issued date);
+     * the range is widened to the earliest/latest issued date if the From/To
+     * Date is not set or does not cover them.
+     */
+    private PriceChangeMessage buildPriceChangeMessage(List<FuelTransaction> txs) {
         List<Date> issuedDates = new ArrayList<>();
-        for (FuelTransaction ft : transactions) {
-            issuedDates.add(ft.getIssuedDate());
+        Date minIssued = null;
+        Date maxIssued = null;
+        for (FuelTransaction ft : txs) {
+            Date d = ft.getIssuedDate();
+            issuedDates.add(d);
+            if (d == null) {
+                continue;
+            }
+            if (minIssued == null || d.before(minIssued)) {
+                minIssued = d;
+            }
+            if (maxIssued == null || d.after(maxIssued)) {
+                maxIssued = d;
+            }
         }
-        List<FuelPrice> pricesSpanned = fuelPriceApplicationController.distinctPricesFor(issuedDates);
-        if (pricesSpanned.size() <= 1) {
+        if (fuelPriceApplicationController.distinctPricesFor(issuedDates).size() <= 1) {
             return null;
         }
-        SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy");
-        StringBuilder sb = new StringBuilder("The fuel price changed within this listing. Please make separate payment requests split at: ");
-        for (int i = 1; i < pricesSpanned.size(); i++) {
-            if (i > 1) {
-                sb.append(", ");
-            }
-            sb.append(sdf.format(pricesSpanned.get(i).getEffectiveFrom()));
+        Date rangeFrom = fromDate;
+        if (rangeFrom == null || (minIssued != null && minIssued.before(rangeFrom))) {
+            rangeFrom = minIssued;
         }
-        return sb.toString();
+        Date rangeTo = toDate;
+        if (rangeTo == null || (maxIssued != null && maxIssued.after(rangeTo))) {
+            rangeTo = maxIssued;
+        }
+        return PriceChangeMessage.build(rangeFrom, rangeTo,
+                fuelPriceApplicationController.getPrices(),
+                fuelPriceApplicationController::getPriceEffectiveOn);
     }
 
     public List<FuelTransaction> getSelectedTransactions() {
