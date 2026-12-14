@@ -23,8 +23,11 @@
  */
 package lk.gov.health.phsp.facade;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.ejb.Stateless;
@@ -32,8 +35,10 @@ import javax.persistence.EntityManager;
 import javax.persistence.LockModeType;
 import javax.persistence.PersistenceContext;
 import lk.gov.health.phsp.entity.Bill;
+import lk.gov.health.phsp.entity.BillHistory;
 import lk.gov.health.phsp.entity.BillNumberCounter;
 import lk.gov.health.phsp.entity.DemoAccount;
+import lk.gov.health.phsp.entity.FuelTransaction;
 import lk.gov.health.phsp.entity.WebUser;
 import lk.gov.health.phsp.enums.BillAcceptanceStatus;
 import lk.gov.health.phsp.enums.SriLankaProvince;
@@ -55,6 +60,140 @@ public class BillFacade extends AbstractFacade<Bill> {
 
     public BillFacade() {
         super(Bill.class);
+    }
+
+    /**
+     * Outcome of {@link #recalculateTotals}.
+     */
+    public enum TotalsRecalculation {
+        /** The stored totals already matched the line items. */
+        UNCHANGED,
+        /** The stored totals were stale and have been corrected. */
+        RECALCULATED,
+        /**
+         * The bill has a recorded total but no line items could be found - the
+         * total was left as it is.
+         */
+        LINE_ITEMS_MISSING
+    }
+
+    /**
+     * CPC pays for the total quantity cut (not rounded) to 2 decimal places,
+     * e.g. 1.588 L becomes 1.58 L.
+     */
+    public static double truncateQuantity(BigDecimal quantity) {
+        return quantity.setScale(2, RoundingMode.DOWN).doubleValue();
+    }
+
+    /**
+     * The fuel transactions (line items) currently linked to a payment bill,
+     * deleted ones included, read from the database.
+     */
+    public List<FuelTransaction> findTransactionsOfBill(Bill bill) {
+        return em.createQuery("select ft from FuelTransaction ft where ft.paymentBill = :pb", FuelTransaction.class)
+                .setParameter("pb", bill)
+                .getResultList();
+    }
+
+    /**
+     * Same as {@link #recalculateTotals(Bill, List, WebUser, String)}, with
+     * the bill's line items read from the database.
+     */
+    public TotalsRecalculation recalculateTotals(Bill bill, WebUser changedBy, String changeReason) {
+        if (bill == null || bill.getId() == null) {
+            return TotalsRecalculation.UNCHANGED;
+        }
+        return recalculateTotals(bill, findTransactionsOfBill(bill), changedBy, changeReason);
+    }
+
+    /**
+     * Recalculates a payment bill's totals from its line items (the fuel
+     * transactions linked to it) and corrects the bill if they have drifted,
+     * e.g. after a transaction's issued quantity was edited or a transaction
+     * was deleted or restored. Deleted (retired) transactions do not count.
+     * The quantity is cut to 2 decimal places and the value is quantity x the
+     * bill's price per litre. Every correction is recorded in
+     * {@link BillHistory}.
+     *
+     * Only the totals are written to the database (on a freshly read copy of
+     * the bill), so other bill fields changed meanwhile are not overwritten.
+     * The new totals (and version, if the caller's copy was current) are
+     * copied to the given bill object so the caller's copy stays current.
+     *
+     * @param bill the bill to check/update
+     * @param lineItems the transactions currently linked to that bill
+     * @param changedBy the user whose action caused the recalculation
+     * @param changeReason why the totals were recalculated, for the history
+     */
+    public TotalsRecalculation recalculateTotals(Bill bill, List<FuelTransaction> lineItems,
+            WebUser changedBy, String changeReason) {
+        if (bill == null || bill.getId() == null) {
+            return TotalsRecalculation.UNCHANGED;
+        }
+        Bill managed = em.find(Bill.class, bill.getId());
+        if (managed == null) {
+            return TotalsRecalculation.UNCHANGED;
+        }
+
+        Double storedQty = managed.getTotalQty();
+
+        // No line items at all, despite a non-zero recorded total, is not a normal edit/delete
+        // drift - it means this bill's transactions could not be found (most likely they ended
+        // up linked to a different bill). Don't silently zero out the recorded total.
+        if ((lineItems == null || lineItems.isEmpty()) && storedQty != null && storedQty > 0.0001) {
+            return TotalsRecalculation.LINE_ITEMS_MISSING;
+        }
+
+        BigDecimal rawQty = BigDecimal.ZERO;
+        if (lineItems != null) {
+            for (FuelTransaction ft : lineItems) {
+                if (ft.isRetired()) {
+                    continue;
+                }
+                if (ft.getIssuedQuantity() != null) {
+                    rawQty = rawQty.add(BigDecimal.valueOf(ft.getIssuedQuantity()));
+                }
+            }
+        }
+        double recalculatedQty = truncateQuantity(rawQty);
+
+        // Bills created before quantities were truncated hold the raw sum; treat that as up to date too
+        boolean qtyChanged = storedQty == null
+                || (Math.abs(storedQty - recalculatedQty) > 0.0001
+                && Math.abs(storedQty - rawQty.doubleValue()) > 0.0001);
+
+        if (!qtyChanged) {
+            return TotalsRecalculation.UNCHANGED;
+        }
+
+        Double price = managed.getPricePerLiter();
+        Double recalculatedValue = price != null ? recalculatedQty * price : null;
+
+        BillHistory history = new BillHistory();
+        history.setBill(managed);
+        history.setPreviousTotalQty(storedQty);
+        history.setNewTotalQty(recalculatedQty);
+        history.setPreviousTotalValue(managed.getTotalValue());
+        history.setNewTotalValue(recalculatedValue);
+        history.setChangeReason(changeReason);
+        history.setChangedBy(changedBy);
+        history.setChangedAt(new Date());
+        em.persist(history);
+
+        Long versionBefore = managed.getVersion();
+        managed.setTotalQty(recalculatedQty);
+        managed.setTotalValue(recalculatedValue);
+        em.flush();
+
+        bill.setTotalQty(recalculatedQty);
+        bill.setTotalValue(recalculatedValue);
+        // Move the caller's copy to the new version only if it was current;
+        // a copy that was already stale must still fail its next save
+        if (Objects.equals(bill.getVersion(), versionBefore)) {
+            bill.setVersion(managed.getVersion());
+        }
+
+        return TotalsRecalculation.RECALCULATED;
     }
 
     /**

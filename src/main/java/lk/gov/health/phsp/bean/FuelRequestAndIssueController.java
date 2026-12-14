@@ -1667,19 +1667,15 @@ public class FuelRequestAndIssueController implements Serializable {
      * e.g. 1.588 L becomes 1.58 L.
      */
     static double truncateQuantity(BigDecimal quantity) {
-        return quantity.setScale(2, RoundingMode.DOWN).doubleValue();
+        return BillFacade.truncateQuantity(quantity);
     }
 
     /**
      * Recalculates a payment {@link Bill}'s totals from its current line
      * items (the {@link FuelTransaction}s linked to it) and corrects the
-     * bill if it has drifted - e.g. an admin edited a transaction's issued
-     * quantity, or deleted a transaction, after the bill was created. Every
-     * correction is recorded in {@link BillHistory} so the change is
-     * auditable.
-     *
-     * Retired (deleted) transactions do not contribute to the total, mirroring
-     * how they are already excluded/struck-through on the printed bill.
+     * bill if it has drifted. The calculation and the {@link BillHistory}
+     * record are done by {@link BillFacade#recalculateTotals}; this adds the
+     * messages for the reprint view.
      *
      * @param billToReconcile the bill to check/update
      * @param lineItems the transactions currently linked to that bill
@@ -1689,65 +1685,24 @@ public class FuelRequestAndIssueController implements Serializable {
         if (billToReconcile == null) {
             return false;
         }
-
         Double storedQty = billToReconcile.getTotalQty();
-
-        // No line items at all, despite a non-zero recorded total, is not a normal edit/delete
-        // drift - it means this bill's transactions could not be found (most likely they ended
-        // up linked to a different bill - see the double-submission guard on makePaymentRequest()).
-        // Don't silently zero out the bill's recorded total in that case; just warn.
-        if ((lineItems == null || lineItems.isEmpty()) && storedQty != null && storedQty > 0.0001) {
-            JsfUtil.addErrorMessage("This bill's transactions could not be found, even though it has a recorded "
-                    + "total of " + storedQty + " L. They may have been reassigned to another bill. "
-                    + "The recorded total is preserved below, but individual line items cannot be shown - please investigate.");
-            return false;
-        }
-
-        BigDecimal rawQty = BigDecimal.ZERO;
-        if (lineItems != null) {
-            for (FuelTransaction ft : lineItems) {
-                if (ft.isRetired()) {
-                    continue;
-                }
-                if (ft.getIssuedQuantity() != null) {
-                    rawQty = rawQty.add(BigDecimal.valueOf(ft.getIssuedQuantity()));
-                }
-            }
-        }
-        double recalculatedQty = truncateQuantity(rawQty);
-
-        // Bills created before quantities were truncated hold the raw sum; treat that as up to date too
-        boolean qtyChanged = storedQty == null
-                || (Math.abs(storedQty - recalculatedQty) > 0.0001
-                && Math.abs(storedQty - rawQty.doubleValue()) > 0.0001);
-
-        if (!qtyChanged) {
-            return false;
-        }
-
-        Double price = billToReconcile.getPricePerLiter();
-        Double recalculatedValue = price != null ? recalculatedQty * price : null;
-
-        BillHistory history = new BillHistory();
-        history.setBill(billToReconcile);
-        history.setPreviousTotalQty(storedQty);
-        history.setNewTotalQty(recalculatedQty);
-        history.setPreviousTotalValue(billToReconcile.getTotalValue());
-        history.setNewTotalValue(recalculatedValue);
-        history.setChangeReason("Bill total recalculated automatically on reprint - the sum of line item "
+        BillFacade.TotalsRecalculation result = billFacade.recalculateTotals(billToReconcile, lineItems,
+                webUserController.getLoggedUser(),
+                "Bill total recalculated automatically on reprint - the sum of line item "
                 + "quantities did not match the total stored on the bill (transaction(s) were likely "
                 + "edited or deleted after the bill was created).");
-        history.setChangedBy(webUserController.getLoggedUser());
-        history.setChangedAt(new Date());
-        billHistoryFacade.create(history);
-
-        billToReconcile.setTotalQty(recalculatedQty);
-        billToReconcile.setTotalValue(recalculatedValue);
-        billFacade.edit(billToReconcile);
-
-        JsfUtil.addSuccessMessage("Bill total was out of date and has been recalculated to match the current transaction quantities.");
-
-        return true;
+        switch (result) {
+            case LINE_ITEMS_MISSING:
+                JsfUtil.addErrorMessage("This bill's transactions could not be found, even though it has a recorded "
+                        + "total of " + storedQty + " L. They may have been reassigned to another bill. "
+                        + "The recorded total is preserved below, but individual line items cannot be shown - please investigate.");
+                return false;
+            case RECALCULATED:
+                JsfUtil.addSuccessMessage("Bill total was out of date and has been recalculated to match the current transaction quantities.");
+                return true;
+            default:
+                return false;
+        }
     }
 
     // <editor-fold defaultstate="collapsed" desc="CPC Bill Acceptance Workflow">
