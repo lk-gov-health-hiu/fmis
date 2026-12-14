@@ -449,7 +449,7 @@ public class FuelRequestAndIssueController implements Serializable {
             return "";
         }
 
-        // Validation 1: Reference number must be unique within the same month for this institution
+        // Validation 1: Reference number must not be reused by this institution within 60 days (spaces ignored)
         FuelTransaction duplicateReferenceTransaction = findDuplicateReferenceTransaction(selected.getRequestReferenceNumber(), webUserController.getLoggedInstitution(), selected.getRequestedDate());
         if (duplicateReferenceTransaction != null) {
             JsfUtil.addErrorMessage(buildDuplicateReferenceMessage(selected.getRequestReferenceNumber(), duplicateReferenceTransaction));
@@ -526,7 +526,7 @@ public class FuelRequestAndIssueController implements Serializable {
             return "";
         }
 
-        // Validation 1: Reference number must be unique within the same month for this institution
+        // Validation 1: Reference number must not be reused by this institution within 60 days (spaces ignored)
         FuelTransaction duplicateReferenceTransaction = findDuplicateReferenceTransaction(selected.getRequestReferenceNumber(), selected.getVehicle().getInstitution(), selected.getRequestedDate());
         if (duplicateReferenceTransaction != null) {
             JsfUtil.addErrorMessage(buildDuplicateReferenceMessage(selected.getRequestReferenceNumber(), duplicateReferenceTransaction));
@@ -639,53 +639,16 @@ public class FuelRequestAndIssueController implements Serializable {
     // Builds a duplicate-reference-number error message that shows the user where the
     // reference number was already used, so they don't have to go hunting for it.
     private String buildDuplicateReferenceMessage(String referenceNumber, FuelTransaction duplicate) {
-        SimpleDateFormat sdf = new SimpleDateFormat("dd MMM yyyy");
-        String requestedDateStr = duplicate.getRequestedDate() != null ? sdf.format(duplicate.getRequestedDate()) : "unknown date";
-        String vehicleStr = duplicate.getVehicle() != null ? duplicate.getVehicle().getVehicleNumber() : "unknown vehicle";
-        return "Reference number '" + referenceNumber + "' was already used on " + requestedDateStr
-                + " for vehicle " + vehicleStr + ". Please use a different reference number.";
+        return FuelTransactionFacade.buildDuplicateReferenceMessage(referenceNumber, duplicate);
     }
 
-    // Returns the previous (still active) FuelTransaction using the same reference number
-    // in the same calendar month for this institution, or null if the reference number is
-    // free to use. Used both to validate uniqueness and to show the user which earlier
-    // request is conflicting.
+    // Returns the previous (still active) FuelTransaction of this institution using the same
+    // reference number (ignoring spaces and case) with a requested date within 60 days either
+    // side of the given date, or null if the reference number is free to use. Used both to
+    // validate uniqueness and to show the user which earlier request is conflicting.
+    // The logic lives in FuelTransactionFacade so the mobile/API path uses the same check.
     private FuelTransaction findDuplicateReferenceTransaction(String referenceNumber, Institution institution, Date referenceDate) {
-        if (referenceNumber == null || referenceNumber.trim().isEmpty() || institution == null) {
-            return null;
-        }
-
-        // Determine the calendar month of the order (start inclusive, next month start exclusive)
-        Date basisDate = (referenceDate != null) ? referenceDate : new Date();
-        Calendar cal = Calendar.getInstance();
-        cal.setTime(basisDate);
-        cal.set(Calendar.DAY_OF_MONTH, 1);
-        cal.set(Calendar.HOUR_OF_DAY, 0);
-        cal.set(Calendar.MINUTE, 0);
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        Date monthStart = cal.getTime();
-        cal.add(Calendar.MONTH, 1);
-        Date nextMonthStart = cal.getTime();
-
-        // Find orders with the same reference number in the same calendar month for this
-        // institution, excluding retired (deleted) orders so a reference number freed up
-        // by deleting a request can be reused.
-        String jpql = "SELECT ft FROM FuelTransaction ft "
-                + "WHERE ft.requestReferenceNumber = :refNum "
-                + "AND ft.fromInstitution = :institution "
-                + "AND ft.requestedDate >= :monthStart "
-                + "AND ft.requestedDate < :nextMonthStart "
-                + "AND ft.retired = false "
-                + "ORDER BY ft.requestedDate DESC";
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("refNum", referenceNumber.trim());
-        params.put("institution", institution);
-        params.put("monthStart", monthStart);
-        params.put("nextMonthStart", nextMonthStart);
-
-        return fuelTransactionFacade.findFirstByJpql(jpql, params);
+        return fuelTransactionFacade.findDuplicateRequestReference(referenceNumber, institution, referenceDate);
     }
 
     private boolean isDateNotInFuture(Date date) {

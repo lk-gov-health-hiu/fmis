@@ -30,6 +30,7 @@ import java.util.UUID;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
+import javax.ejb.EJB;
 import javax.enterprise.context.Dependent;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.UriInfo;
@@ -87,6 +88,7 @@ import lk.gov.health.phsp.bean.VehicleController;
 import lk.gov.health.phsp.entity.ApiKey;
 import lk.gov.health.phsp.entity.Driver;
 import lk.gov.health.phsp.entity.Vehicle;
+import lk.gov.health.phsp.facade.FuelTransactionFacade;
 import lk.gov.health.phsp.enums.FuelTransactionType;
 import lk.gov.health.phsp.enums.VehiclePurpose;
 import lk.gov.health.phsp.enums.VehicleType;
@@ -130,6 +132,8 @@ public class ApiResource {
     SessionController sessionController;
     @Inject
     FuelRequestAndIssueController fuelRequestAndIssueController;
+    @EJB
+    FuelTransactionFacade fuelTransactionFacade;
 
     WebUser webUser;
 
@@ -272,6 +276,16 @@ public class ApiResource {
             String requestReferenceNumber = requestObject.optString("requestReferenceNumber");
             String issueReferenceNumber = requestObject.optString("issueReferenceNumber");
             String refilDate = requestObject.optString("refilDate");
+
+            // Same duplicate request reference check as the web pages: the reference number
+            // must not be reused by this institution within 60 days (spaces and case ignored).
+            FuelTransaction duplicateReferenceTransaction = fuelTransactionFacade.findDuplicateRequestReference(
+                    requestReferenceNumber, suwaseriya, convertStringToDate(refilDate));
+            if (duplicateReferenceTransaction != null) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(FuelTransactionFacade.buildDuplicateReferenceMessage(requestReferenceNumber.trim(), duplicateReferenceTransaction))
+                        .build();
+            }
 
             String transactionId = createFuelTransaction(
                     fuelStation,
