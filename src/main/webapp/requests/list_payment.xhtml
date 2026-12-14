@@ -167,6 +167,20 @@
                         margin-bottom: 10px;
                     }
 
+                    /* CPC acceptance number in the top-right corner of the receipt
+                       (part of #bill, so it is shown on screen and printed) */
+                    .receipt-acceptance-no {
+                        text-align: right;
+                        font-weight: bold;
+                        letter-spacing: 1px;
+                        margin-bottom: 6px;
+                    }
+
+                    .receipt-acceptance-cancelled {
+                        color: #c00;
+                        letter-spacing: 2px;
+                    }
+
                     .acceptance-status-banner {
                         text-align: center;
                         font-weight: bold;
@@ -339,7 +353,7 @@
                             <div class="acceptance-actions d-flex justify-content-center">
                                 <p:commandButton value="Resubmit Bill" icon="pi pi-send" styleClass="ui-button-raised ui-button-warning mx-1"
                                                  action="#{fuelRequestAndIssueController.resubmitBillByAdmin}"
-                                                 update=":globalMessages acceptancePanel" />
+                                                 update=":globalMessages acceptancePanel panelBill" />
                             </div>
                         </ui:fragment>
                     </h:panelGroup>
@@ -359,7 +373,7 @@
                                 <p:commandButton id="btnConfirmAccept" widgetVar="confirmAcceptButton"
                                                  value="Yes, Accept" icon="pi pi-check" styleClass="ui-button-raised ui-button-success mx-1"
                                                  action="#{fuelRequestAndIssueController.acceptBill}"
-                                                 update=":globalMessages acceptancePanel"
+                                                 update=":globalMessages acceptancePanel panelBill"
                                                  onstart="PF('confirmAcceptButton').disable(); PF('cancelAcceptButton').disable();"
                                                  oncomplete="PF('confirmAcceptButton').enable(); PF('cancelAcceptButton').enable(); PF('acceptDialog').hide();" />
                                 <p:commandButton widgetVar="cancelAcceptButton" value="Cancel" type="button"
@@ -381,7 +395,7 @@
                             <div class="text-center mt-3">
                                 <p:commandButton value="Submit" icon="pi pi-check" styleClass="ui-button-raised ui-button-warning mx-1"
                                                  action="#{fuelRequestAndIssueController.requestResubmitOfBill}"
-                                                 update=":globalMessages acceptancePanel"
+                                                 update=":globalMessages acceptancePanel panelBill"
                                                  oncomplete="if (!args.validationFailed) PF('resubmitDialog').hide();" />
                                 <p:commandButton value="Cancel" type="button" styleClass="ui-button-raised ui-button-secondary mx-1"
                                                  onclick="PF('resubmitDialog').hide();" />
@@ -398,7 +412,7 @@
                             <div class="text-center mt-3">
                                 <p:commandButton value="Submit" icon="pi pi-check" styleClass="ui-button-raised ui-button-danger mx-1"
                                                  action="#{fuelRequestAndIssueController.cancelBillAcceptance}"
-                                                 update=":globalMessages acceptancePanel"
+                                                 update=":globalMessages acceptancePanel panelBill"
                                                  oncomplete="if (!args.validationFailed) PF('cancelAcceptanceDialog').hide();" />
                                 <p:commandButton value="Cancel" type="button" styleClass="ui-button-raised ui-button-secondary mx-1"
                                                  onclick="PF('cancelAcceptanceDialog').hide();" />
@@ -413,6 +427,21 @@
                                     <div class="col">
                                         <div class="card m-1 p-1">
                                             <h:panelGroup layout="block" id="bill">
+                                                <!-- CPC acceptance number, top-right corner (printed, for verification).
+                                                     Accepted takes priority: previousAcceptanceNumber is not cleared
+                                                     when a bill is accepted again. Nothing is rendered when the bill
+                                                     has never been accepted. -->
+                                                <h:panelGroup layout="block" styleClass="receipt-acceptance-no"
+                                                              rendered="#{fuelRequestAndIssueController.fuelPaymentRequestBill.accepted and not empty fuelRequestAndIssueController.fuelPaymentRequestBill.acceptanceNumber}">
+                                                    <h:outputText value="Acceptance No: #{fuelRequestAndIssueController.fuelPaymentRequestBill.acceptanceNumber}"/>
+                                                </h:panelGroup>
+                                                <h:panelGroup layout="block" styleClass="receipt-acceptance-no"
+                                                              rendered="#{not fuelRequestAndIssueController.fuelPaymentRequestBill.accepted and not empty fuelRequestAndIssueController.fuelPaymentRequestBill.previousAcceptanceNumber}">
+                                                    <h:outputText value="Acceptance No: #{fuelRequestAndIssueController.fuelPaymentRequestBill.previousAcceptanceNumber}"/>
+                                                    <h:outputText value=" &#8211; "/>
+                                                    <h:outputText value="CANCELLED" styleClass="receipt-acceptance-cancelled"/>
+                                                </h:panelGroup>
+
                                                 <!-- Reprint Indicator -->
                                                 <ui:fragment rendered="#{fuelRequestAndIssueController.paymentRequestReprint}">
                                                     <div class="reprint-banner">
@@ -484,7 +513,7 @@
                                                         </h:outputText>
                                                     </h:panelGroup>
                                                     <!-- Left blank on purpose: the acceptance number is written in by hand
-                                                         (it is shown on screen in the acceptance banner, never printed) -->
+                                                         (the system number is also printed in the top-right corner, for verification) -->
                                                     <h:outputText value="Acceptance No:"/>
                                                     <h:panelGroup layout="block" style="min-height: 2.2em;"/>
                                                 </p:panelGrid>
