@@ -1,0 +1,48 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:cc="http://xmlns.jcp.org/jsf/composite"
+      xmlns:h="http://xmlns.jcp.org/jsf/html"
+      xmlns:p="http://primefaces.org/ui">
+    <!--
+    Header user block (#188): a round avatar with the logged-in user's
+    initials, coloured by role group, and the name and role next to it on
+    wide screens. Clicking it opens a menu with the name and role, the
+    Settings items, the Help items and Logout. On narrow screens only the
+    avatar is shown and this menu replaces the Settings menu of the menubar.
+    -->
+    <cc:interface>
+    </cc:interface>
+    <cc:implementation>
+        <h:form rendered="#{webUserController.loggedUser ne null}" styleClass="ms-3">
+            <h:outputLink id="userBlockTrigger" value="#" onclick="return false;"
+                          styleClass="user-block d-flex align-items-center text-white text-decoration-none"
+                          title="#{webUserController.loggedUserDisplayName} - #{webUserController.loggedUser.webUserRole.label}">
+                <span class="user-avatar #{webUserController.loggedUserAvatarClass}">#{webUserController.loggedUserInitials}</span>
+                <span class="d-none d-lg-block ms-2 lh-sm">
+                    <span class="d-block fw-bold">#{webUserController.loggedUserDisplayName}</span>
+                    <small class="d-block">#{webUserController.loggedUser.webUserRole.label}</small>
+                </span>
+            </h:outputLink>
+            <p:overlayPanel for="userBlockTrigger" my="right top" at="right bottom" styleClass="user-menu-panel">
+                <div class="px-2 pb-2 mb-1 border-bottom">
+                    <div class="fw-bold">#{webUserController.loggedUserDisplayName}</div>
+                    <small class="text-muted">#{webUserController.loggedUser.webUserRole.label}</small>
+                </div>
+                <p:menu styleClass="border-0 w-100">
+                    <p:menuitem value="Change My Password" action="#{webUserController.toChangeMyPassword()}" ajax="false" />
+                    <p:menuitem value="Change My Details" action="#{webUserController.toChangeMyDetails()}" ajax="false" />
+                    <p:menuitem value="Change My Institution Details" action="#{webUserController.toChangeMyInstitutionDetails()}" rendered="#{webUserController.hasPrivilege('Institution_Administration')}" ajax="false" />
+                    <p:menuitem value="Change My Username" action="#{webUserController.toChangeMyUsername()}" ajax="false" />
+                    <p:menuitem value="API Keys" action="#{apiKeyController.toManageMyApiKeys()}" ajax="false" />
+                    <p:separator />
+                    <p:menuitem value="User Manual" url="https://github.com/lk-gov-health-hiu/fmis/wiki" target="_blank" />
+                    <p:menuitem value="Issue Tracking" url="https://github.com/lk-gov-health-hiu/fmis/issues" target="_blank" />
+                    <p:menuitem value="About" action="/about_us" ajax="false" />
+                    <p:separator />
+                    <p:menuitem value="Logout" action="#{webUserController.logOut()}" ajax="false" />
+                </p:menu>
+            </p:overlayPanel>
+        </h:form>
+    </cc:implementation>
+</html>
